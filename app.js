@@ -19,13 +19,13 @@
   const markerList = document.getElementById('markerList');
   const errorBanner = document.getElementById('errorBanner');
 
-  // Offscreen canvas for detection (downscaled for faster, more reliable thresholding)
+  // Offscreen canvas for multi-scale detection (alternates 480px for close/large & 960px for far/small markers)
   const captureCanvas = document.createElement('canvas');
   const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
-  const MAX_DETECT_WIDTH = 640;
-  const PERSISTENCE_MS = 250;
-  const MIN_CONFIRM_HITS = 2;
-  const MIN_MARKER_SIDE_PX = 20;
+  const DETECT_WIDTHS = [480, 960];
+  const PERSISTENCE_MS = 350;
+  const MIN_CONFIRM_HITS = 1;
+  const MIN_MARKER_SIDE_PX = 16;
 
   let stream = null;
   let rafId = null;
@@ -33,6 +33,7 @@
   let posit = null;
   let showAxes = true;
   let detectScale = 1;
+  let scaleToggle = 0;
   let videoDevices = [];
   let currentDeviceIndex = 0;
   const lastSeenMarkers = new Map();
@@ -115,9 +116,6 @@
 
       overlay.width = video.videoWidth || 1280;
       overlay.height = video.videoHeight || 720;
-      detectScale = overlay.width > MAX_DETECT_WIDTH ? MAX_DETECT_WIDTH / overlay.width : 1;
-      captureCanvas.width = Math.round(overlay.width * detectScale);
-      captureCanvas.height = Math.round(overlay.height * detectScale);
 
       initDetector();
       initPosit(overlay.width);
@@ -329,8 +327,18 @@
       return;
     }
 
-    captureCtx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
-    const imageData = captureCtx.getImageData(0, 0, captureCanvas.width, captureCanvas.height);
+    const targetW = DETECT_WIDTHS[scaleToggle % DETECT_WIDTHS.length];
+    scaleToggle += 1;
+    detectScale = overlay.width > targetW ? targetW / overlay.width : 1;
+    const cw = Math.round(overlay.width * detectScale);
+    const ch = Math.round(overlay.height * detectScale);
+    if (captureCanvas.width !== cw || captureCanvas.height !== ch) {
+      captureCanvas.width = cw;
+      captureCanvas.height = ch;
+    }
+
+    captureCtx.drawImage(video, 0, 0, cw, ch);
+    const imageData = captureCtx.getImageData(0, 0, cw, ch);
     const markers = detector.detect(imageData);
 
     ctx.clearRect(0, 0, overlay.width, overlay.height);
