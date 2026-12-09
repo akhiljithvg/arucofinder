@@ -19,15 +19,19 @@
   const markerList = document.getElementById('markerList');
   const errorBanner = document.getElementById('errorBanner');
 
-  // Offscreen canvas for reading video frames without interfering with the overlay
+  // Offscreen canvas for detection (downscaled for faster, more reliable thresholding)
   const captureCanvas = document.createElement('canvas');
   const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
+  const MAX_DETECT_WIDTH = 640;
+  const PERSISTENCE_MS = 250;
 
   let stream = null;
   let rafId = null;
   let detector = null;
   let posit = null;
   let showAxes = true;
+  let detectScale = 1;
+  const lastSeenMarkers = new Map();
 
   // FPS tracking
   let frameCount = 0;
@@ -91,8 +95,18 @@
     }
 
     const videoConstraints = deviceId
-      ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-      : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+      ? {
+          deviceId: { exact: deviceId },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          advanced: [{ focusMode: 'continuous' }],
+        }
+      : {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          advanced: [{ focusMode: 'continuous' }],
+        };
 
     try {
       setStatus('idle', 'Starting...');
@@ -110,8 +124,9 @@
 
       overlay.width = video.videoWidth || 1280;
       overlay.height = video.videoHeight || 720;
-      captureCanvas.width = overlay.width;
-      captureCanvas.height = overlay.height;
+      detectScale = overlay.width > MAX_DETECT_WIDTH ? MAX_DETECT_WIDTH / overlay.width : 1;
+      captureCanvas.width = Math.round(overlay.width * detectScale);
+      captureCanvas.height = Math.round(overlay.height * detectScale);
 
       initDetector();
       initPosit(overlay.width);
@@ -310,10 +325,16 @@
     ctx.clearRect(0, 0, overlay.width, overlay.height);
 
     const markerSize = Math.max(10, Number(markerSizeInput.value) || 50);
-    const detectedItems = [];
+    const nowMs = performance.now();
 
     for (const marker of markers) {
-      const corners = marker.corners;
+      // Scale corners back up to overlay resolution
+      const corners = marker.corners.map((c) => ({
+        x: c.x / detectScale,
+        y: c.y / detectScale,
+      }));
+      const scaledMarker = { id: marker.id, corners };
+
       // 2D in-plane heading from corner 0 to corner 1
       const dx = corners[1].x - corners[0].x;
       const dy = corners[1].y - corners[0].y;
@@ -328,12 +349,27 @@
       const pose = posit.pose(centeredCorners);
       const euler = rotationMatrixToEuler(pose.bestRotation);
 
-      drawMarkerOverlay(marker, euler, headingDeg);
-      if (showAxes) {
-        draw3DAxes(pose, markerSize);
-      }
+      lastSeenMarkers.set(marker.id, {
+        id: marker.id,
+        marker: scaledMarker,
+        pose,
+        headingDeg,
+        euler,
+        timestamp: nowMs,
+      });
+    }
 
-      detectedItems.push({ id: marker.id, headingDeg, euler });
+    const detectedItems = [];
+    for (const [id, entry] of lastSeenMarkers.entries()) {
+      if (nowMs - entry.timestamp > PERSISTENCE_MS) {
+        lastSeenMarkers.delete(id);
+        continue;
+      }
+      drawMarkerOverlay(entry.marker, entry.euler, entry.headingDeg);
+      if (showAxes) {
+        draw3DAxes(entry.pose, markerSize);
+      }
+      detectedItems.push({ id: entry.id, headingDeg: entry.headingDeg, euler: entry.euler });
     }
 
     renderMarkerList(detectedItems);
