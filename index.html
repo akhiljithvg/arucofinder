@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ArucoFinder — Real-Time ArUco Marker &amp; Orientation Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <rect x="7" y="7" width="4" height="4" fill="currentColor" />
+            <rect x="13" y="7" width="4" height="4" />
+            <rect x="7" y="13" width="4" height="4" />
+            <rect x="13" y="13" width="4" height="4" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1>ArucoFinder</h1>
+          <span class="subtitle">Real-Time Marker ID &amp; 3D Orientation</span>
+        </div>
+      </div>
+
+      <div class="status-group">
+        <div id="cameraStatus" class="status-pill status-idle">
+          <span class="dot"></span>
+          <span class="status-text">Camera Idle</span>
+        </div>
+        <div id="fpsBadge" class="metric-pill">0 FPS</div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Camera Viewport -->
+      <section class="viewport-card">
+        <div class="viewport-stage">
+          <video id="video" playsinline autoplay muted></video>
+          <canvas id="overlay"></canvas>
+
+          <!-- Empty / Permission Overlay -->
+          <div id="startOverlay" class="stage-overlay">
+            <div class="overlay-card">
+              <div class="overlay-icon">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+              </div>
+              <h2>Back Camera Ready</h2>
+              <p>Point your device's rear camera at any ArUco marker to detect its ID, 2D heading, and 3D orientation (Roll, Pitch, Yaw) in real time.</p>
+              <button id="startBtn" class="btn btn-primary btn-lg">Start Back Camera</button>
+              <p id="errorBanner" class="error-banner hidden"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Viewport Controls Bar -->
+        <div class="controls-bar">
+          <div class="control-group">
+            <label for="dictionarySelect">Dictionary</label>
+            <select id="dictionarySelect">
+              <option value="ARUCO_MIP_36h12">ARUCO_MIP_36h12</option>
+              <option value="ARUCO">ARUCO (Original)</option>
+              <option value="ARUCO_4X4_1000" selected>4x4 (1000)</option>
+              <option value="ARUCO_5X5_1000">5x5 (1000)</option>
+              <option value="ARUCO_6X6_1000">6x6 (1000)</option>
+              <option value="ARUCO_7X7_1000">7x7 (1000)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label for="markerSizeInput">Marker Size (mm)</label>
+            <input id="markerSizeInput" type="number" min="10" max="1000" step="5" value="50" />
+          </div>
+
+          <div class="control-group">
+            <label for="cameraSelect">Camera</label>
+            <select id="cameraSelect" disabled>
+              <option value="">Rear / Default</option>
+            </select>
+          </div>
+
+          <div class="control-actions">
+            <button id="toggleAxesBtn" class="btn btn-secondary active" title="Toggle 3D Axes Overlay">3D Axes</button>
+            <button id="stopBtn" class="btn btn-danger" disabled>Stop</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Telemetry / Detection Sidebar -->
+      <aside class="telemetry-panel">
+        <div class="panel-header">
+          <h2>Detected Markers</h2>
+          <span id="markerCount" class="count-badge">0</span>
+        </div>
+
+        <div id="markerList" class="marker-list">
+          <div class="empty-state">
+            <p>No markers detected yet.</p>
+            <span>Hold an ArUco marker steady in front of the camera.</span>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          <div class="legend">
+            <span class="legend-item"><i class="axis-x"></i> X (Right)</span>
+            <span class="legend-item"><i class="axis-y"></i> Y (Up)</span>
+            <span class="legend-item"><i class="axis-z"></i> Z (Normal)</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- js-aruco2 dependencies -->
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/svd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/posit1.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/cv.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/aruco.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/dictionaries/aruco_4x4_1000.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/dictionaries/aruco_5x5_1000.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/dictionaries/aruco_6x6_1000.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/js-aruco2@1.0.4/src/dictionaries/aruco_7x7_1000.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
