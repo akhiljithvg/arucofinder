@@ -11,7 +11,7 @@
   const toggleAxesBtn = document.getElementById('toggleAxesBtn');
   const dictionarySelect = document.getElementById('dictionarySelect');
   const markerSizeInput = document.getElementById('markerSizeInput');
-  const cameraSelect = document.getElementById('cameraSelect');
+  const switchCameraBtn = document.getElementById('switchCameraBtn');
 
   const cameraStatus = document.getElementById('cameraStatus');
   const fpsBadge = document.getElementById('fpsBadge');
@@ -33,6 +33,8 @@
   let posit = null;
   let showAxes = true;
   let detectScale = 1;
+  let videoDevices = [];
+  let currentDeviceIndex = 0;
   const lastSeenMarkers = new Map();
 
   // FPS tracking
@@ -67,23 +69,10 @@
   async function populateCameras(activeDeviceId) {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-
-    cameraSelect.innerHTML = '';
-    if (videoInputs.length === 0) {
-      cameraSelect.innerHTML = '<option value="">No camera found</option>';
-      cameraSelect.disabled = true;
-      return;
-    }
-
-    videoInputs.forEach((device, idx) => {
-      const opt = document.createElement('option');
-      opt.value = device.deviceId;
-      opt.textContent = device.label || `Camera ${idx + 1}`;
-      if (device.deviceId === activeDeviceId) opt.selected = true;
-      cameraSelect.appendChild(opt);
-    });
-    cameraSelect.disabled = false;
+    videoDevices = devices.filter((d) => d.kind === 'videoinput');
+    const idx = videoDevices.findIndex((d) => d.deviceId === activeDeviceId);
+    currentDeviceIndex = idx >= 0 ? idx : 0;
+    switchCameraBtn.disabled = videoDevices.length < 2;
   }
 
   async function startCamera(deviceId = null) {
@@ -246,8 +235,8 @@
     const corners = marker.corners;
 
     // Bounding polygon
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#22c55e';
     ctx.beginPath();
     corners.forEach((c, idx) => {
       if (idx === 0) ctx.moveTo(c.x, c.y);
@@ -257,22 +246,27 @@
     ctx.stroke();
 
     // Corner 0 indicator (top-left reference corner)
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = '#4ade80';
     ctx.beginPath();
-    ctx.arc(corners[0].x, corners[0].y, 5, 0, Math.PI * 2);
+    ctx.arc(corners[0].x, corners[0].y, 7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Label badge
+    // Large, high-contrast label badge
     const cx = corners.reduce((s, c) => s + c.x, 0) / 4;
     const cy = corners.reduce((s, c) => s + c.y, 0) / 4;
-    const label = `ID ${marker.id} (${headingDeg.toFixed(0)}°)`;
+    const label = `ID ${marker.id} • ${headingDeg.toFixed(0)}°`;
 
-    ctx.font = '600 14px "JetBrains Mono", monospace';
+    ctx.font = '700 28px "JetBrains Mono", monospace';
     const textWidth = ctx.measureText(label).width;
-    ctx.fillStyle = 'rgba(11, 15, 23, 0.85)';
-    ctx.fillRect(cx - textWidth / 2 - 8, cy - 28, textWidth + 16, 24);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText(label, cx - textWidth / 2, cy - 11);
+    const padX = 16;
+    const boxH = 44;
+    ctx.fillStyle = 'rgba(2, 4, 3, 0.88)';
+    ctx.fillRect(cx - textWidth / 2 - padX, cy - boxH / 2, textWidth + padX * 2, boxH);
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - textWidth / 2 - padX, cy - boxH / 2, textWidth + padX * 2, boxH);
+    ctx.fillStyle = '#4ade80';
+    ctx.fillText(label, cx - textWidth / 2, cy + 10);
   }
 
   function renderMarkerList(items) {
@@ -289,25 +283,11 @@
 
     markerList.innerHTML = items
       .map(
-        ({ id, headingDeg, euler }) => `
+        ({ id, headingDeg }) => `
         <div class="marker-card">
           <div class="marker-card-header">
             <span class="marker-id">ID #${id}</span>
-            <span class="marker-heading">2D: ${headingDeg.toFixed(1)}°</span>
-          </div>
-          <div class="orientation-grid">
-            <div class="angle-box">
-              <div class="angle-label">Roll</div>
-              <div class="angle-value">${euler.roll.toFixed(1)}°</div>
-            </div>
-            <div class="angle-box">
-              <div class="angle-label">Pitch</div>
-              <div class="angle-value">${euler.pitch.toFixed(1)}°</div>
-            </div>
-            <div class="angle-box">
-              <div class="angle-label">Yaw</div>
-              <div class="angle-value">${euler.yaw.toFixed(1)}°</div>
-            </div>
+            <span class="marker-heading">Orientation: ${headingDeg.toFixed(1)}°</span>
           </div>
         </div>`
       )
@@ -437,8 +417,10 @@
     if (overlay.width) initPosit(overlay.width);
   });
 
-  cameraSelect.addEventListener('change', () => {
-    if (cameraSelect.value) startCamera(cameraSelect.value);
+  switchCameraBtn.addEventListener('click', () => {
+    if (videoDevices.length < 2) return;
+    currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+    startCamera(videoDevices[currentDeviceIndex].deviceId);
   });
 
   toggleAxesBtn.addEventListener('click', () => {
