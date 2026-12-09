@@ -24,6 +24,8 @@
   const captureCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
   const MAX_DETECT_WIDTH = 640;
   const PERSISTENCE_MS = 250;
+  const MIN_CONFIRM_HITS = 2;
+  const MIN_MARKER_SIDE_PX = 20;
 
   let stream = null;
   let rafId = null;
@@ -312,6 +314,35 @@
       .join('');
   }
 
+  function isValidMarkerGeometry(corners) {
+    if (!corners || corners.length !== 4) return false;
+    const sides = [];
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i];
+      const b = corners[(i + 1) % 4];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < MIN_MARKER_SIDE_PX) return false;
+      sides.push(len);
+    }
+    const minSide = Math.min(...sides);
+    const maxSide = Math.max(...sides);
+    if (maxSide / minSide > 2.5) return false;
+
+    // Ensure convex quad with consistent winding
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+      const p0 = corners[i];
+      const p1 = corners[(i + 1) % 4];
+      const p2 = corners[(i + 2) % 4];
+      const cross = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
+      if (Math.abs(cross) < 1e-3) return false;
+      const curSign = Math.sign(cross);
+      if (sign === 0) sign = curSign;
+      else if (curSign !== sign) return false;
+    }
+    return true;
+  }
+
   function processFrame() {
     if (!stream || video.readyState < 2) {
       rafId = requestAnimationFrame(processFrame);
@@ -333,6 +364,8 @@
         x: c.x / detectScale,
         y: c.y / detectScale,
       }));
+      if (!isValidMarkerGeometry(corners)) continue;
+
       const scaledMarker = { id: marker.id, corners };
 
       // 2D in-plane heading from corner 0 to corner 1
@@ -349,12 +382,16 @@
       const pose = posit.pose(centeredCorners);
       const euler = rotationMatrixToEuler(pose.bestRotation);
 
+      const prev = lastSeenMarkers.get(marker.id);
+      const hits = prev && nowMs - prev.timestamp <= PERSISTENCE_MS ? prev.hits + 1 : 1;
+
       lastSeenMarkers.set(marker.id, {
         id: marker.id,
         marker: scaledMarker,
         pose,
         headingDeg,
         euler,
+        hits,
         timestamp: nowMs,
       });
     }
@@ -365,6 +402,7 @@
         lastSeenMarkers.delete(id);
         continue;
       }
+      if (entry.hits < MIN_CONFIRM_HITS) continue;
       drawMarkerOverlay(entry.marker, entry.euler, entry.headingDeg);
       if (showAxes) {
         draw3DAxes(entry.pose, markerSize);
