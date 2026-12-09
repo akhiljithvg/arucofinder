@@ -481,6 +481,61 @@ canvas#overlay {
 .axis-y { background: #22c55e; }
 .axis-z { background: #3b82f6; }
 
+.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}
+
+/* Detection Log */
+.log-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.detection-log {
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.log-empty {
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  padding: 8px 0;
+}
+
+.log-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.log-time {
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+}
+
+.log-id {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.log-angle {
+  color: var(--success);
+}
+
 /* Mobile & Tablet Responsiveness */
 @media (max-width: 640px) {
   .app-shell {

@@ -17,6 +17,8 @@
   const fpsBadge = document.getElementById('fpsBadge');
   const markerCount = document.getElementById('markerCount');
   const markerList = document.getElementById('markerList');
+  const detectionLog = document.getElementById('detectionLog');
+  const clearLogBtn = document.getElementById('clearLogBtn');
   const errorBanner = document.getElementById('errorBanner');
 
   // Offscreen canvas for multi-scale detection (alternates 480px for close/large & 960px for far/small markers)
@@ -37,6 +39,8 @@
   let videoDevices = [];
   let currentDeviceIndex = 0;
   const lastSeenMarkers = new Map();
+  const lastLoggedAt = new Map();
+  const LOG_COOLDOWN_MS = 1500;
 
   // FPS tracking
   let frameCount = 0;
@@ -267,6 +271,35 @@
     ctx.fillText(label, cx - textWidth / 2, cy + 10);
   }
 
+  function appendDetectionLog(id, headingDeg, nowMs) {
+    const prevLog = lastLoggedAt.get(id) || 0;
+    if (nowMs - prevLog < LOG_COOLDOWN_MS) return;
+    lastLoggedAt.set(id, nowMs);
+
+    const empty = detectionLog.querySelector('.log-empty');
+    if (empty) empty.remove();
+
+    const timeStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    entry.innerHTML = `
+      <span class="log-time">${timeStr}</span>
+      <span class="log-id">ID #${id}</span>
+      <span class="log-angle">${headingDeg.toFixed(1)}°</span>
+    `;
+    detectionLog.prepend(entry);
+
+    // Keep last 50 entries
+    while (detectionLog.children.length > 50) {
+      detectionLog.lastElementChild.remove();
+    }
+  }
+
   function renderMarkerList(items) {
     markerCount.textContent = String(items.length);
 
@@ -382,6 +415,7 @@
         hits,
         timestamp: nowMs,
       });
+      appendDetectionLog(marker.id, headingDeg, nowMs);
     }
 
     const detectedItems = [];
@@ -434,5 +468,10 @@
   toggleAxesBtn.addEventListener('click', () => {
     showAxes = !showAxes;
     toggleAxesBtn.classList.toggle('active', showAxes);
+  });
+
+  clearLogBtn.addEventListener('click', () => {
+    lastLoggedAt.clear();
+    detectionLog.innerHTML = '<div class="log-empty">No detections logged yet.</div>';
   });
 })();
